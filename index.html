@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<title>Realtime Classified App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#4f46e5">
+
+<!-- Firebase v8 (Realtime DB) -->
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui;background:#f4f6fb}
+header{background:#4f46e5;color:#fff;padding:14px;text-align:center}
+.wrap{padding:14px;max-width:720px;margin:auto}
+.admin{background:#eef2ff;padding:12px;border-radius:14px;margin-bottom:16px}
+input,button{width:100%;padding:10px;margin:6px 0;border-radius:10px;border:1px solid #ccc}
+button{background:#4f46e5;color:#fff;font-weight:700;border:none}
+.card{background:#fff;border-radius:16px;padding:12px;margin-bottom:12px;box-shadow:0 6px 18px rgba(0,0,0,.1)}
+.card img{width:100%;border-radius:12px}
+.row{display:flex;gap:8px}
+.del{background:#ef4444}
+.note{background:#22c55e}
+.notice{background:#fff7ed;border-left:5px solid #fb923c;padding:10px;border-radius:10px;margin-bottom:10px}
+.install{background:#0ea5e9}
+.hidden{display:none}
+</style>
+</head>
+
+<body>
+<header>Realtime Classified App</header>
+
+<div class="wrap">
+
+<!-- 🔐 ADMIN LOGIN -->
+<div class="admin" id="loginBox">
+  <h3>Admin Login</h3>
+  <input id="adminPass" placeholder="Admin Password">
+  <button onclick="adminLogin()">Login</button>
+</div>
+
+<!-- 👑 ADMIN PANEL -->
+<div class="admin hidden" id="adminPanel">
+  <h3>Admin Panel</h3>
+  <input id="title" placeholder="Title">
+  <input id="price" placeholder="Price">
+  <input id="location" placeholder="Location">
+  <input id="image" placeholder="Image URL">
+  <button onclick="publishPost()">Publish</button>
+
+  <h4>Send Notification</h4>
+  <input id="noteText" placeholder="Notification text">
+  <button class="note" onclick="sendNotification()">Send Notification</button>
+</div>
+
+<!-- 🔔 NOTIFICATIONS -->
+<div id="notifications"></div>
+
+<!-- 📲 INSTALL -->
+<button class="install hidden" id="installBtn">Install App</button>
+
+<!-- 🧑‍🤝‍🧑 CUSTOMER VIEW -->
+<h3>Live Posts</h3>
+<div id="postList"></div>
+
+</div>
+
+<script>
+// ================= FIREBASE CONFIG =================
+firebase.initializeApp({
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+  projectId: "YOUR_PROJECT"
+});
+var db = firebase.database();
+
+// ================= ADMIN AUTH (LOCAL) =================
+const ADMIN_PASS="787648255";
+let isAdmin=false;
+
+function adminLogin(){
+  if(adminPass.value===ADMIN_PASS){
+    isAdmin=true;
+    loginBox.classList.add("hidden");
+    adminPanel.classList.remove("hidden");
+  }else alert("Wrong Password");
+}
+
+// ================= ADMIN WRITE =================
+function publishPost(){
+  db.ref("posts").push().set({
+    title:title.value,
+    price:price.value,
+    location:location.value,
+    image:image.value,
+    time:Date.now()
+  });
+  title.value=price.value=location.value=image.value="";
+}
+
+// ================= ADMIN DELETE =================
+function deletePost(id){
+  if(!isAdmin) return alert("Admin only");
+  db.ref("posts/"+id).remove();
+}
+
+// ================= REALTIME POSTS =================
+db.ref("posts").on("value", snap=>{
+  postList.innerHTML="";
+  snap.forEach(c=>{
+    let d=c.val();
+    postList.innerHTML+=`
+    <div class="card">
+      <img src="${d.image}">
+      <h4>${d.title}</h4>
+      <p>₹ ${d.price}</p>
+      <small>${d.location}</small>
+      ${isAdmin?`<button class="del" onclick="deletePost('${c.key}')">Delete</button>`:""}
+    </div>`;
+  });
+});
+
+// ================= NOTIFICATION SYSTEM =================
+function sendNotification(){
+  db.ref("notifications").push().set({
+    text:noteText.value,
+    time:Date.now()
+  });
+  noteText.value="";
+}
+
+db.ref("notifications").limitToLast(5).on("value", snap=>{
+  notifications.innerHTML="";
+  snap.forEach(c=>{
+    notifications.innerHTML+=`
+      <div class="notice">🔔 ${c.val().text}</div>`;
+  });
+});
+
+// ================= PWA INSTALL =================
+let deferredPrompt;
+window.addEventListener("beforeinstallprompt", e=>{
+  e.preventDefault();
+  deferredPrompt=e;
+  installBtn.classList.remove("hidden");
+});
+installBtn.onclick=()=>{
+  deferredPrompt.prompt();
+};
+
+// ================= SERVICE WORKER =================
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js");
+}
+</script>
+
+</body>
+</html>
